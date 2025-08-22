@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Move Buss — Registro de Caixas</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <!-- Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Firebase v9 (modular) -->
+  <script type="module" src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js"></script>
+  <script type="module" src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js"></script>
+  <script type="module" src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js"></script>
+  <script type="module" src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage.js"></script>
+  <!-- jsPDF for A4 report -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- Day.js for dates -->
+  <script src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dayjs@1/locale/pt-br.js"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <button id="sidebarToggle" class="icon-btn" title="Menu">
+        <span class="icon" data-lucide="menu"></span>
+      </button>
+      <nav class="sidebar-content">
+        <a href="#" id="nav-abertura" class="nav-item">Abertura e fechamento de caixa</a>
+      </nav>
+    </aside>
+
+    <!-- Main content -->
+    <main class="main">
+      <header class="topbar">
+        <div class="brand">
+          <img src="assets/logo.png" alt="Move Buss" />
+          <div class="brand-text">
+            <h1>Move Buss</h1>
+            <small>Mobilidade Urbana — Registro de Caixas</small>
+          </div>
+        </div>
+
+        <div class="session-actions" id="sessionActions">
+          <span id="userBadge" class="badge hidden"></span>
+          <button id="changePasswordBtn" class="btn outline hidden">Alterar senha</button>
+          <button id="logoutBtn" class="btn danger hidden">Deslogar</button>
+        </div>
+      </header>
+
+      <!-- Auth views -->
+      <section id="authView" class="card auth">
+        <div class="tabs">
+          <button class="tab active" data-tab="login">Login</button>
+          <button class="tab" data-tab="register">Criar conta</button>
+        </div>
+
+        <div class="tab-content active" id="tab-login">
+          <form id="loginForm" class="form-grid">
+            <label>Matrícula
+              <input type="text" id="loginMatricula" required placeholder="Ex.: 12345" />
+            </label>
+            <label>Senha
+              <input type="password" id="loginSenha" required />
+            </label>
+            <button class="btn primary" type="submit">Entrar</button>
+          </form>
+        </div>
+
+        <div class="tab-content" id="tab-register">
+          <form id="registerForm" class="form-grid">
+            <label>Matrícula
+              <input type="text" id="regMatricula" required placeholder="Ex.: 12345" />
+            </label>
+            <label>Nome completo
+              <input type="text" id="regNome" required placeholder="Seu nome" />
+            </label>
+            <label>Senha
+              <input type="password" id="regSenha" required />
+            </label>
+            <button class="btn primary" type="submit">Criar conta</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Caixa view -->
+      <section id="caixaView" class="hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Abertura de Caixa</h2>
+            <div id="statusCaixa" class="status closed">Caixa fechado</div>
+            <div class="actions-row">
+              <button id="abrirCaixaBtn" class="btn primary">Abrir caixa</button>
+              <button id="fecharCaixaBtn" class="btn danger" disabled>Fechar caixa</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Sangria</h2>
+            <div id="sangriaInfo" class="muted">Disponível apenas com caixa aberto.</div>
+            <form id="sangriaForm" class="form-grid">
+              <label>Valor a ser sangrado (R$)
+                <input type="number" id="sangriaValor" step="0.01" min="0" />
+              </label>
+              <label>Motivo da sangria
+                <input type="text" id="sangriaMotivo" maxlength="140" />
+              </label>
+              <button id="solicitarSangriaBtn" class="btn outline" type="submit" disabled>Solicitar sangria</button>
+            </form>
+            <div id="pendSangrias" class="list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Lançamento (após abrir o caixa)</h2>
+          <form id="lancamentoForm" class="form-grid">
+            <label>Tipo de validador
+              <select id="tipoValidador" required>
+                <option value="" disabled selected>Selecione</option>
+                <option>PRODATA</option>
+                <option>DIGICON</option>
+              </select>
+            </label>
+
+            <label>Quantidade de bordos
+              <input type="number" id="qtdBordos" min="0" value="0" required />
+            </label>
+
+            <label>Valor (R$)
+              <input type="number" id="valorCalculado" value="0" readonly />
+              <small class="muted">Calculado automaticamente: bordos × 5</small>
+            </label>
+
+            <label>Prefixo
+              <div class="prefixo">
+                <span>55</span>
+                <input type="text" id="prefixo" maxlength="3" pattern="\d{3}" placeholder="###" required />
+              </div>
+              <small class="muted">Digite apenas 3 dígitos</small>
+            </label>
+
+            <label>Data do caixa
+              <input type="date" id="dataCaixa" required />
+            </label>
+
+            <label>Matrícula motorista
+              <input type="text" id="matMotorista" required />
+            </label>
+
+            <label>Matrícula recebedor
+              <input type="text" id="matRecebedor" readonly />
+            </label>
+
+            <button id="salvarLancamentoBtn" class="btn primary" type="submit" disabled>Salvar & Imprimir Recibo</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Relatório do caixa</h2>
+          <div id="relatorioResumo" class="muted">Nenhum lançamento.</div>
+          <table id="relatorioTable" class="table hidden">
+            <thead>
+              <tr>
+                <th>Data/Hora</th><th>Validador</th><th>Prefixo</th><th>Bordos</th><th>Valor</th><th>Motorista</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Thermal receipt (print-only) -->
+      <section id="reciboThermal" class="recibo hidden">
+        <div class="recibo-inner">
+          <h3>RECIBO DE PAGAMENTO MANUAL</h3>
+          <div class="line"><strong>Tipo de validador:</strong> <span data-field="tipoValidador"></span></div>
+          <div class="line"><strong>PREFIXO:</strong> 55<span data-field="prefixo"></span></div>
+          <div class="line"><strong>QUANTIDADE BORDOS:</strong> <span data-field="qtdBordos"></span></div>
+          <div class="line"><strong>VALOR:</strong> R$ <span data-field="valor"></span></div>
+          <div class="line"><strong>MATRICULA MOTORISTA:</strong> <span data-field="matMotorista"></span></div>
+          <div class="line"><strong>MATRICULA RECEBEDOR:</strong> <span data-field="matRecebedor"></span></div>
+          <div class="line"><strong>DATA RECEBIMENTO:</strong> <span data-field="dataHora"></span></div>
+          <div class="assinatura">
+            <div>ASSINATURA RECEBEDOR:</div>
+            <div class="assinatura-line">_____________________________</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="app.js"></script>
+  <script>
+    // init lucide icons
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
